@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#f6f5f2">
+<title>Carte des missions</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/MarkerCluster.min.css">
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #f6f5f2; --panel: #ffffff; --ink: #1d1f23; --muted: #6b7079; --line: #e4e2dc; --accent: #2f6fde;
+  --shadow: 0 2px 10px rgba(0,0,0,.12);
+  --top: env(safe-area-inset-top, 0px); --bot: env(safe-area-inset-bottom, 0px);
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #15171a; --panel: #23262b; --ink: #eceae6; --muted: #9aa0a9; --line: #353a41; --accent: #6b9cf0; --shadow: 0 2px 12px rgba(0,0,0,.5); }
+  .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(.85) saturate(.4) contrast(.9); }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink);
+  font: 16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif; -webkit-text-size-adjust: 100%; }
+button, input, select { font: inherit; color: inherit; }
+#map { position: fixed; inset: 0; background: var(--bg); }
+.leaflet-tile-pane { filter: saturate(.6); }
+
+/* écran d'accueil */
+#intro { position: fixed; inset: 0; z-index: 2000; background: var(--bg); display: grid; place-items: center;
+  padding: calc(24px + var(--top)) 20px calc(24px + var(--bot)); overflow-y: auto; }
+#intro[hidden] { display: none; }
+.card { width: min(440px, 100%); text-align: center; }
+.card h1 { font-size: 30px; line-height: 1.1; margin: 0 0 8px; letter-spacing: -.02em; }
+.card p { color: var(--muted); margin: 0 0 24px; }
+.pick { display: block; background: var(--ink); color: var(--bg); border-radius: 14px; padding: 16px; font-weight: 600; cursor: pointer; }
+.pick input { display: none; }
+.pick.over { outline: 3px solid var(--accent); outline-offset: 3px; }
+#status { margin-top: 18px; min-height: 44px; color: var(--muted); font-size: 15px; }
+#status .bar { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; margin-top: 10px; }
+#status .bar i { display: block; height: 100%; background: var(--accent); transition: width .2s; }
+#status.err { color: #d43d3d; font-weight: 600; }
+.fine { color: var(--muted); font-size: 13px; margin-top: 20px; line-height: 1.5; }
+.fine a { color: inherit; }
+
+/* barre flottante */
+.top { position: fixed; z-index: 1000; top: calc(12px + var(--top)); left: 12px; right: 12px;
+  display: flex; gap: 8px; align-items: center; pointer-events: none; }
+.top > * { pointer-events: auto; }
+.pill { background: var(--panel); box-shadow: var(--shadow); border-radius: 12px; height: 44px; border: 0; }
+#count { padding: 0 14px; display: flex; align-items: center; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+#period { padding: 0 12px; cursor: pointer; appearance: none; -webkit-appearance: none; padding-right: 30px;
+  background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+  background-position: right 15px center, right 10px center; background-size: 5px 5px; background-repeat: no-repeat; }
+#q { flex: 1; min-width: 0; max-width: 340px; padding: 0 14px; outline: none; }
+#q:focus { box-shadow: 0 0 0 2px var(--accent), var(--shadow); }
+#again { width: 44px; flex: none; cursor: pointer; display: grid; place-items: center; margin-left: auto; }
+#again svg { width: 20px; height: 20px; }
+
+/* légende */
+.legend { position: fixed; z-index: 1000; left: 12px; bottom: calc(24px + var(--bot)); background: var(--panel); box-shadow: var(--shadow);
+  border-radius: 12px; padding: 8px 12px; font-size: 13px; display: grid; gap: 3px; }
+.legend div { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.legend i { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+
+/* popups */
+.leaflet-popup-content-wrapper { border-radius: 12px; }
+.leaflet-popup-content { margin: 12px 14px; font-size: 14px; line-height: 1.45; }
+.pp b { font-size: 15px; }
+.pp .m { color: #6b7079; }
+.pp .w { color: #b25e00; font-size: 12.5px; }
+.cl { background: rgba(29,31,35,.85); color: #fff; border-radius: 50%; display: grid; place-items: center;
+  font-weight: 600; font-size: 13px; box-shadow: 0 0 0 4px rgba(29,31,35,.2); }
+
+@media (max-width: 600px) {
+  .top { flex-wrap: wrap; }
+  #q { order: 3; flex-basis: 100%; max-width: none; }
+  .legend { right: 12px; display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12.5px; }
+  .leaflet-control-zoom { display: none; }
+}
+</style>
+</head>
+<body>
+<div id="map"></div>
+
+<div id="intro">
+  <div class="card">
+    <h1>Carte des missions</h1>
+    <p>Choisissez un export lvMissions (.xlsx) pour voir les missions sur la carte.</p>
+    <label class="pick" id="pick"><input type="file" id="file" accept=".xlsx,.xls">Choisir le fichier</label>
+    <div id="status"></div>
+    <div class="fine">Le fichier reste sur votre appareil. Seules les adresses des biens sont envoyées à
+      l'<a href="https://adresse.data.gouv.fr" target="_blank" rel="noopener">API Adresse</a> (service public) pour les placer sur la carte.</div>
+  </div>
+</div>
+
+<div class="top" id="top" hidden>
+  <div class="pill" id="count"></div>
+  <select class="pill" id="period" aria-label="Période"></select>
+  <input class="pill" id="q" type="search" placeholder="Rechercher une ville, un client…" aria-label="Rechercher">
+  <button class="pill" id="again" aria-label="Charger un autre fichier" title="Charger un autre fichier">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg>
+  </button>
+</div>
+<div class="legend" id="legend" hidden></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/leaflet.markercluster.min.js"></script>
+<script>
+{
+const API = "https://api-adresse.data.gouv.fr";
+const CACHE_KEY = "carte-missions-geo-v1";
+const COLORS = { "Vente appartement": "#2f6fde", "Location appartement": "#17a2b8", "Vente maison": "#e07a1f",
+                 "Location maison": "#d4a017", "Local commercial": "#c2417a", "Autre": "#8a8f98" };
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const norm = s => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+const title = s => s.toLowerCase().replace(/(^|[\s\-'’])(\p{L})/gu, (m, a, b) => a + b.toUpperCase());
+const frDate = iso => iso ? iso.split("-").reverse().join("/") : "date inconnue";
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+// ---------- lecture et nettoyage
+const cleanCity = c => c.replace(/(^|\s+)France$/i, "").trim();
+const cleanAddr = a => a.trim().replace(/,+$/, "").trim();
+const keyOf = d => [cleanAddr(d.Bien_Adresse || ""), d.Bien_CP || "", cleanCity(d.Bien_Ville || "")].join("|");
+const iso = d => { const m = /(\d{2})\/(\d{2})\/(\d{4})/.exec(d || ""); return m ? `${m[3]}-${m[2]}-${m[1]}` : ""; };
+function category(t) {
+  t = t.toLowerCase();
+  if (t.includes("commercial")) return "Local commercial";
+  const v = t.includes("vente"), l = t.includes("location");
+  if (t.includes("appartement")) return v ? "Vente appartement" : l ? "Location appartement" : "Autre";
+  if (t.includes("maison")) return v ? "Vente maison" : l ? "Location maison" : "Autre";
+  return "Autre";
+}
+
+// ---------- géocodage (API Adresse)
+const loadCache = () => { try { return JSON.parse(localStorage.getItem(CACHE_KEY)) || {}; } catch { return {}; } };
+const saveCache = c => { try { localStorage.setItem(CACHE_KEY, JSON.stringify(c)); } catch {} };
+const toCsv = rows => rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n");
+function parseCsv(text) {
+  const out = []; let row = [], f = "", q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) { if (c === '"') { if (text[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; }
+    else if (c === '"') q = true;
+    else if (c === ",") { row.push(f); f = ""; }
+    else if (c === "\n" || c === "\r") { if (c === "\r" && text[i + 1] === "\n") i++; row.push(f); out.push(row); row = []; f = ""; }
+    else f += c;
+  }
+  if (f || row.length) { row.push(f); out.push(row); }
+  const h = out.shift() || [];
+  return out.filter(r => r.length > 1).map(r => Object.fromEntries(h.map((k, i) => [k, r[i] ?? ""])));
+}
+async function search(text, postcode, type) {
+  const p = new URLSearchParams({ q: text, limit: 1 });
+  if (postcode) p.set("postcode", postcode);
+  if (type) p.set("type", type);
+  for (let a = 0; a < 3; a++) {
+    try {
+      const r = await fetch(`${API}/search/?${p}`);
+      if (r.status === 429) { await sleep(1000 * (a + 1)); continue; }
+      const f = (await r.json()).features?.[0];
+      if (!f) return null;
+      const [lon, lat] = f.geometry.coordinates;
+      return { lat, lon, score: f.properties.score, type: f.properties.type };
+    } catch { await sleep(500); }
+  }
+  return null;
+}
+async function batch(keys, cache, onProgress) {
+  for (let i = 0; i < keys.length; i += 500) {
+    const part = keys.slice(i, i + 500);
+    const fd = new FormData();
+    fd.append("data", new Blob([toCsv([["id", "adresse", "postcode", "city"], ...part.map((k, j) => [j, ...k.split("|")])])], { type: "text/csv" }), "a.csv");
+    fd.append("columns", "adresse"); fd.append("columns", "city"); fd.append("postcode", "postcode");
+    const r = await fetch(`${API}/search/csv/`, { method: "POST", body: fd });
+    if (!r.ok) throw new Error(`Le service d'adresses a répondu ${r.status}. Réessayez dans un instant.`);
+    for (const row of parseCsv(await r.text())) {
+      const lat = parseFloat(row.latitude), lon = parseFloat(row.longitude);
+      if (!isNaN(lat)) cache[part[+row.id]] = { lat, lon, score: parseFloat(row.result_score) || 0, type: row.result_type };
+    }
+    onProgress(Math.min(i + 500, keys.length));
+  }
+}
+async function refine(key, cache) {
+  const [addr, cp, city] = key.split("|");
+  let best = cache[key];
+  const parts = addr.split(/[\n,]/).map(s => s.trim()).filter(Boolean).concat(addr.replace(/\n/g, " "));
+  for (let part of parts) {
+    part = part.replace(/\b\d+\s*(AU|\/|-)\s*(\d+)/i, "$2");
+    const r = await search(`${part} ${city}`, cp);
+    if (r && r.type !== "municipality" && (!best || r.score > best.score + 0.02)) best = r;
+  }
+  if (!best || best.score < 0.45) { const r = await search(city || cp, cp, "municipality"); if (r) best = { ...r, approx: true }; }
+  if (best) cache[key] = best;
+}
+
+// ---------- import
+function status(text, p, err) {
+  $("status").className = err ? "err" : "";
+  $("status").innerHTML = esc(text) + (p == null ? "" : `<div class="bar"><i style="width:${Math.round(p * 100)}%"></i></div>`);
+}
+async function handleFile(file) {
+  try {
+    status("Lecture du fichier…", 0);
+    const wb = XLSX.read(await file.arrayBuffer(), { type: "array" });
+    const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: "", raw: false })
+      .map(r => Object.fromEntries(Object.entries(r).map(([k, v]) => [k.trim(), String(v).trim()])));
+    if (!rows.length || !("Bien_Adresse" in rows[0])) throw new Error("Ce fichier ne ressemble pas à un export lvMissions (colonne Bien_Adresse introuvable).");
+
+    const cache = loadCache();
+    const keys = [...new Set(rows.map(keyOf))].filter(k => k.replace(/\|/g, ""));
+    const todo = keys.filter(k => !cache[k]);
+    if (todo.length) {
+      status(`Placement de ${todo.length} adresses…`, 0);
+      await batch(todo, cache, n => status(`Placement de ${todo.length} adresses…`, n / todo.length * .7));
+      const unsure = todo.filter(k => !cache[k] || cache[k].score < 0.6 || /[\n,]/.test(k.split("|")[0]));
+      let done = 0, i = 0;
+      await Promise.all([0, 1, 2, 3].map(async () => {
+        while (i < unsure.length) { await refine(unsure[i++], cache); status("Vérification des adresses incertaines…", .7 + ++done / unsure.length * .3); }
+      }));
+      saveCache(cache);
+    }
+    show(rows, cache);
+  } catch (e) {
+    status((e instanceof TypeError ? "Connexion impossible au service d'adresses. Vérifiez votre connexion internet." : e.message) || String(e), null, true);
+  }
+}
+
+// ---------- carte
+let DATA = [], map, layer, total = 0;
+const state = { period: "all", q: "" };
+
+function show(rows, cache) {
+  total = rows.length;
+  DATA = rows.map(d => {
+    const g = cache[keyOf(d)];
+    if (!g) return null;
+    const date = iso(d.RDV_Date) || iso(d.Facture_Date);
+    const m = { lat: g.lat, lon: g.lon, approx: !!g.approx || g.type === "municipality",
+      dossier: d.No_Dossier, date, statut: d.Dossier_Etat, cat: category(d.Dossier_Type_Transaction || ""),
+      bien: [d.Dossier_Type_Transaction, d.Dossier_Type_Dossier].filter(Boolean).join(" · "),
+      diags: (d.Dossier_Type_de_dossier || "").replace(/,/g, ", "),
+      adresse: cleanAddr(d.Bien_Adresse || "").replace(/\s*\n\s*/g, ", ").replace(/\s+,/g, ","), ville: `${d.Bien_CP || ""} ${title(cleanCity(d.Bien_Ville || ""))}`.trim(),
+      client: [d.Proprietaire_Entete, d.Proprietaire_Nom].filter(Boolean).join(" ") };
+    m._q = norm([m.dossier, m.ville, m.client, m.adresse].join(" "));
+    return m;
+  }).filter(Boolean);
+
+  const dates = DATA.map(m => m.date).filter(Boolean).sort(), last = dates[dates.length - 1];
+  const years = [...new Set(dates.map(d => d.slice(0, 4)))].reverse();
+  const opts = [["all", "Toute la période"]];
+  if (last) {
+    const [y, mo, d] = last.split("-").map(Number);
+    const back = n => { const t = new Date(y, mo - 1 - n, d); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`; };
+    opts.push([`${back(1)}|${last}`, "Dernier mois"], [`${back(3)}|${last}`, "3 derniers mois"], [`${back(12)}|${last}`, "12 derniers mois"]);
+  }
+  years.forEach(y => opts.push([`${y}-01-01|${y}-12-31`, y]));
+  $("period").innerHTML = opts.map(([v, l]) => `<option value="${v}">${esc(l)}</option>`).join("");
+  state.period = "all"; state.q = ""; $("q").value = "";
+
+  const counts = {}; DATA.forEach(m => counts[m.cat] = (counts[m.cat] || 0) + 1);
+  $("legend").innerHTML = Object.keys(COLORS).filter(k => counts[k]).map(k => `<div><i style="background:${COLORS[k]}"></i>${esc(k)}</div>`).join("");
+
+  $("intro").hidden = true; $("top").hidden = false; $("legend").hidden = false;
+  if (!map) {
+    map = L.map("map", { preferCanvas: true, zoomControl: false });
+    L.control.zoom({ position: "bottomright" }).addTo(map);
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }).addTo(map);
+  }
+  map.invalidateSize();
+  if (DATA.length) map.fitBounds(L.latLngBounds(DATA.map(m => [m.lat, m.lon])), { padding: [40, 40] });
+  else map.setView([48.63, 2.44], 10);
+  render();
+}
+
+function popup(m) {
+  return `<div class="pp"><b>${esc(m.dossier || "Mission")}</b> <span class="m">· ${frDate(m.date)}</span><br>
+    ${esc(m.adresse)}<br>${esc(m.ville)}<br>
+    <span class="m">${esc(m.bien || m.cat)}</span><br>
+    ${m.diags ? `<span class="m">Diagnostics : ${esc(m.diags)}</span><br>` : ""}
+    ${m.client ? `Client : ${esc(m.client)}<br>` : ""}
+    <span class="m">${esc(m.statut || "")}</span>
+    ${m.approx ? '<div class="w">Position approximative (centre de la commune)</div>' : ""}</div>`;
+}
+
+function render() {
+  const q = norm(state.q.trim()), [d1, d2] = state.period === "all" ? ["", ""] : state.period.split("|");
+  const rows = DATA.filter(m => (!q || m._q.includes(q)) && (!d1 || (m.date >= d1 && m.date <= d2)));
+  if (layer) map.removeLayer(layer);
+  layer = L.markerClusterGroup({ maxClusterRadius: 45, showCoverageOnHover: false,
+    iconCreateFunction: c => { const n = c.getChildCount(), s = n < 10 ? 32 : n < 100 ? 38 : 46;
+      return L.divIcon({ html: `<div class="cl" style="width:${s}px;height:${s}px">${n}</div>`, className: "", iconSize: [s, s] }); } });
+  layer.addLayers(rows.map(m => L.circleMarker([m.lat, m.lon], { radius: 8, weight: 2, color: "#fff", fillColor: COLORS[m.cat], fillOpacity: .95 })
+    .bindPopup(() => popup(m), { maxWidth: Math.min(300, innerWidth - 60) })));
+  layer.addTo(map);
+  if (q && rows.length) map.fitBounds(L.latLngBounds(rows.map(m => [m.lat, m.lon])), { padding: [60, 60], maxZoom: 15 });
+  $("count").textContent = `${rows.length.toLocaleString("fr-FR")} mission${rows.length > 1 ? "s" : ""}`;
+  $("count").title = total > DATA.length ? `${total - DATA.length} mission(s) sans adresse exploitable` : "";
+}
+
+// ---------- événements
+$("file").onchange = e => { const f = e.target.files[0]; e.target.value = ""; if (f) handleFile(f); };
+const pick = $("pick");
+["dragenter", "dragover"].forEach(t => document.addEventListener(t, e => { e.preventDefault(); pick.classList.add("over"); }));
+["dragleave", "drop"].forEach(t => document.addEventListener(t, e => { e.preventDefault(); pick.classList.remove("over"); }));
+document.addEventListener("drop", e => { const f = e.dataTransfer.files[0]; if (f && !$("intro").hidden) handleFile(f); });
+$("again").onclick = () => { $("intro").hidden = false; status(""); };
+$("period").onchange = e => { state.period = e.target.value; render(); };
+let t; $("q").oninput = e => { clearTimeout(t); t = setTimeout(() => { state.q = e.target.value; render(); }, 200); };
+}
+</script>
+</body>
+</html>
